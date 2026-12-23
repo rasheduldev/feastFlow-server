@@ -1,23 +1,22 @@
+﻿import { ObjectId } from "mongodb";
 
-import { ObjectId } from "mongodb";
 import { db } from "../../config/db.ts";
 
 export interface MenuItem {
-  _id: string;
   name: string;
   image?: string;
   description?: string;
-  foodCategory?: string;
+  foodCategory: string;
 }
 
-export interface Package {
-  _id?: string;
+export interface PackageDoc {
+  _id?: ObjectId | string;
   managerId: string;
   name: string;
-  slug?: string;
+  slug: string;
   description: string;
+  categoryName: string;
   categoryId?: string;
-  categoryName?: string;
   image: string;
   images?: string[];
   pricePerPerson: number;
@@ -26,8 +25,36 @@ export interface Package {
   additionalInfo?: string;
   isActive: boolean;
   isDeleted: boolean;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
-export const packageCollection = db.collection<Package>('packages')
+export type PublicPackage = {
+  id: string;
+  managerId: string;
+  name: string;
+  slug: string;
+  description: string;
+  categoryName: string;
+  categoryId?: string;
+  image: string;
+  images: string[];
+  pricePerPerson: number;
+  minimumGuestCount: number;
+  menuItems: MenuItem[];
+  additionalInfo: string;
+  isActive: boolean;
+  isDeleted: boolean;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+export const packageCollection = db.collection<PackageDoc>("packages");
+
+export function serializeId(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object" && "toString" in value) {
+    return (value as { toString(): string }).toString();
+  }
+  return String(value ?? "");
+}
