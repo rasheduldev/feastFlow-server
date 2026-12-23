@@ -14,9 +14,17 @@ function sendValidationErrors(res: Response, errors: ValidationError[]) {
   });
 }
 
-const getAllPackages = async (_req: Request, res: Response) => {
-  const packages = await packageService.loadAllPackages();
-  res.json({ success: true, data: packages });
+const getAllPackages = async (req: Request, res: Response) => {
+  const result = await packageService.listPublicPackages({
+    search: req.query.search ?? req.query.q,
+    category: req.query.category,
+    minPrice: req.query.minPrice,
+    maxPrice: req.query.maxPrice,
+    sort: req.query.sort,
+    page: req.query.page,
+    limit: req.query.limit,
+  });
+  res.json({ success: true, data: result.items, meta: result.meta });
 };
 
 const getMyPackages = async (req: Request, res: Response) => {
@@ -31,8 +39,8 @@ const getMyPackages = async (req: Request, res: Response) => {
 
 const getPackage = async (req: Request, res: Response) => {
   const id = typeof req.params.id === "string" ? req.params.id : "";
-  const pkg = await packageService.getPackageById(id);
-  if (!pkg || pkg.isDeleted) {
+  const pkg = await packageService.getPublicPackageById(id);
+  if (!pkg || pkg.isDeleted || !pkg.isActive) {
     res.status(404).json({ success: false, message: "Package not found." });
     return;
   }

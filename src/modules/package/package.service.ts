@@ -1,8 +1,8 @@
 ﻿import { ObjectId } from "mongodb";
 
 import { db } from "../../config/db.ts";
+import { userCollection, serializeId as serializeUserId } from "../user/user.model.ts";
 import { packageCollection, serializeId, type MenuItem, type PackageDoc, type PublicPackage } from "./package.model.ts";
-
 
 type PackageInput = {
   name: unknown;
@@ -19,6 +19,39 @@ type PackageInput = {
 };
 
 export type ValidationError = { field: string; message: string };
+
+export type PublicPackageManager = {
+  id: string;
+  name: string;
+  image: string | null;
+  phone: string | null;
+};
+
+export type PublicPackageDetail = PublicPackage & {
+  manager: PublicPackageManager | null;
+};
+
+export type PublicPackageListQuery = {
+  search?: unknown;
+  category?: unknown;
+  minPrice?: unknown;
+  maxPrice?: unknown;
+  sort?: unknown;
+  page?: unknown;
+  limit?: unknown;
+};
+
+export type PublicPackageListResult = {
+  items: PublicPackage[];
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    categories: string[];
+    priceRange: { min: number; max: number };
+  };
+};
 
 function asTrimmedString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -181,12 +214,112 @@ function byIdFilter(id: string): Record<string, unknown> {
   return objectId ? { $or: [{ _id: objectId }, { _id: id }] } : { _id: id };
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function parsePositiveNumber(value: unknown): number | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return n;
+}
+
 const loadAllPackages = async (): Promise<PublicPackage[]> => {
   const docs = await packageCollection
     .find({ isDeleted: { $ne: true } })
     .sort({ createdAt: -1 })
     .toArray();
   return docs.map(toPublicPackage);
+};
+
+const listPublicPackages = async (query: PublicPackageListQuery): Promise<PublicPackageListResult> => {
+  const search = asTrimmedString(query.search);
+  const category = asTrimmedString(query.category);
+  const minPrice = parsePositiveNumber(query.minPrice);
+  const maxPrice = parsePositiveNumber(query.maxPrice);
+  const sortRaw = asTrimmedString(query.sort);
+  const sort = sortRaw === "price_asc" ? 1 : sortRaw === "price_desc" ? -1 : 0;
+  const page = Math.max(1, Math.floor(parsePositiveNumber(query.page) || 1));
+  const limit = Math.min(24, Math.max(1, Math.floor(parsePositiveNumber(query.limit) || 9)));
+  const skip = (page - 1) * limit;
+
+  const baseFilter: Record<string, unknown> = { isDeleted: { $ne: true }, isActive: { $ne: false } };
+  const filter: Record<string, unknown> = { ...baseFilter };
+
+  if (search) {
+    filter.name = { $regex: escapeRegex(search), $options: "i" };
+  }
+  if (category && category.toLowerCase() !== "all") {
+    filter.categoryName = category;
+  }
+  if (minPrice !== null || maxPrice !== null) {
+    const priceFilter: Record<string, number> = {};
+    if (minPrice !== null) priceFilter.$gte = minPrice;
+    if (maxPrice !== null) priceFilter.$lte = maxPrice;
+    filter.pricePerPerson = priceFilter;
+  }
+
+  const sortSpec: Record<string, 1 | -1> = sort === 0 ? { createdAt: -1 } : { pricePerPerson: sort, createdAt: -1 };
+
+  const [docs, total, categoriesRaw, rangeAgg] = await Promise.all([
+    packageCollection.find(filter).sort(sortSpec).skip(skip).limit(limit).toArray(),
+    packageCollection.countDocuments(filter),
+    packageCollection.distinct("categoryName", baseFilter),
+    packageCollection
+      .aggregate<{ _id: null; min: number; max: number }>([
+        { $match: baseFilter },
+        { $group: { _id: null, min: { $min: "$pricePerPerson" }, max: { $max: "$pricePerPerson" } } },
+      ])
+      .toArray(),
+  ]);
+
+  const categories = (categoriesRaw as unknown[])
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .map((v) => v.trim())
+    .sort((a, b) => a.localeCompare(b));
+
+  const range = rangeAgg[0];
+  return {
+    items: docs.map(toPublicPackage),
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      categories,
+      priceRange: {
+        min: range ? Number(range.min) || 0 : 0,
+        max: range ? Number(range.max) || 0 : 0,
+      },
+    },
+  };
+};
+
+const getPublicPackageById = async (id: string): Promise<PublicPackageDetail | null> => {
+  const doc = await packageCollection.findOne({ ...byIdFilter(id), isDeleted: { $ne: true } });
+  if (!doc) return null;
+  const pkg = toPublicPackage(doc);
+
+  let manager: PublicPackageManager | null = null;
+  const managerId = pkg.managerId;
+  if (managerId) {
+    const objectId = ObjectId.isValid(managerId) ? new ObjectId(managerId) : null;
+    const userFilter = objectId ? { $or: [{ _id: objectId }, { id: managerId }] } : { id: managerId };
+    const user = await userCollection.findOne(userFilter as any, {
+      projection: { _id: 1, id: 1, name: 1, image: 1, phone: 1 },
+    });
+    if (user) {
+      manager = {
+        id: user.id || serializeUserId(user._id),
+        name: user.name || "Catering Manager",
+        image: (user.image as string | null) ?? null,
+        phone: (user.phone as string | null) ?? null,
+      };
+    }
+  }
+
+  return { ...pkg, manager };
 };
 
 const listPackagesByManager = async (managerId: string): Promise<PublicPackage[]> => {
@@ -272,10 +405,11 @@ const deletePackage = async (
 
 export default {
   loadAllPackages,
+  listPublicPackages,
   listPackagesByManager,
+  getPublicPackageById,
   getPackageById,
   createPackage,
   updatePackage,
   deletePackage,
 };
-
