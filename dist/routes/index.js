@@ -1,0 +1,13 @@
+import { Router } from "express";
+import { analyticsRouter } from "../modules/analytics/analytics.routes.js";
+import { bookingRouter } from "../modules/booking/booking.routes.js";
+import { packageRouter } from "../modules/package/package.routes.js";
+import { paymentRouter } from "../modules/payment/payment.routes.js";
+import { userRouter } from "../modules/user/user.routes.js";
+const router = Router();
+router.use("/packages", packageRouter);
+router.use("/bookings", bookingRouter);
+router.use("/payments", paymentRouter);
+router.use("/analytics", analyticsRouter);
+router.use("/users", userRouter);
+export default router;
