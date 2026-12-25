@@ -11,8 +11,15 @@ export interface UserDoc {
   image?: string | null;
   role?: string;
   phone?: string | null;
+  address?: string | null;
+  businessName?: string | null;
+  businessDescription?: string | null;
+  businessPhone?: string | null;
+  businessAddress?: string | null;
+  businessImage?: string | null;
   status?: string;
   createdAt?: Date | string;
+  updatedAt?: Date | string;
 }
 
 export type PublicUser = {
@@ -22,6 +29,12 @@ export type PublicUser = {
   image: string | null;
   role: Role;
   phone: string | null;
+  address: string | null;
+  businessName: string | null;
+  businessDescription: string | null;
+  businessPhone: string | null;
+  businessAddress: string | null;
+  businessImage: string | null;
   status: string;
   createdAt: string | null;
 };

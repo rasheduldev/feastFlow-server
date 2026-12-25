@@ -41,4 +41,31 @@ const updateRole = async (req: Request, res: Response) => {
   res.json({ success: true, data: { id, role } });
 };
 
-export default { listUsers, getUser, updateRole };
+const getMyProfile = async (req: Request, res: Response) => {
+  const user = await userService.getUserById(req.authUser!.id);
+  if (!user) {
+    res.status(404).json({ success: false, message: "Profile not found." });
+    return;
+  }
+  res.json({ success: true, data: user });
+};
+
+const updateMyProfile = async (req: Request, res: Response) => {
+  const result = await userService.updateMyProfile(
+    req.authUser!.id,
+    req.authUser!.role,
+    req.body ?? {},
+  );
+  if (result.error) {
+    const status = result.error === "User account not found." ? 404 : 400;
+    res.status(status).json({ success: false, message: result.error });
+    return;
+  }
+  res.json({
+    success: true,
+    data: result.user,
+    message: "Profile updated successfully.",
+  });
+};
+
+export default { listUsers, getUser, updateRole, getMyProfile, updateMyProfile };

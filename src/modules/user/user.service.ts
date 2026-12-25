@@ -11,6 +11,12 @@ const userProjection = {
   image: 1,
   role: 1,
   phone: 1,
+  address: 1,
+  businessName: 1,
+  businessDescription: 1,
+  businessPhone: 1,
+  businessAddress: 1,
+  businessImage: 1,
   status: 1,
   createdAt: 1,
 } as const;
@@ -24,6 +30,12 @@ function toPublicUser(user: UserDoc): PublicUser {
     image: user.image ?? null,
     role: isRole(user.role) ? user.role : "customer",
     phone: user.phone ?? null,
+    address: user.address ?? null,
+    businessName: user.businessName ?? null,
+    businessDescription: user.businessDescription ?? null,
+    businessPhone: user.businessPhone ?? null,
+    businessAddress: user.businessAddress ?? null,
+    businessImage: user.businessImage ?? null,
     status: user.status || "active",
     createdAt: createdAt && !Number.isNaN(createdAt.getTime()) ? createdAt.toISOString() : null,
   };
@@ -75,4 +87,103 @@ const updateUserRole = async (id: string, role: Role): Promise<boolean> => {
   return result.matchedCount > 0;
 };
 
-export default { listUsers, getUserById, updateUserRole };
+function trimmed(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function isValidImageUrl(value: string): boolean {
+  if (!value) return true;
+  if (value.startsWith("/")) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export type ProfileUpdateInput = {
+  name?: unknown;
+  image?: unknown;
+  phone?: unknown;
+  address?: unknown;
+  businessName?: unknown;
+  businessDescription?: unknown;
+  businessPhone?: unknown;
+  businessAddress?: unknown;
+  businessImage?: unknown;
+};
+
+const updateMyProfile = async (
+  id: string,
+  role: Role,
+  input: ProfileUpdateInput,
+): Promise<{ user?: PublicUser; error?: string }> => {
+  const name = trimmed(input.name);
+  if (name.length < 2 || name.length > 100) {
+    return { error: "Name must be between 2 and 100 characters." };
+  }
+
+  const image = trimmed(input.image);
+  if (image.length > 500 || !isValidImageUrl(image)) {
+    return { error: "Profile image must be a valid http(s) URL or relative path." };
+  }
+
+  const phone = trimmed(input.phone);
+  if (phone.length > 30) {
+    return { error: "Contact number must be 30 characters or less." };
+  }
+
+  const address = trimmed(input.address);
+  if (address.length > 300) {
+    return { error: "Address must be 300 characters or less." };
+  }
+
+  const updates: Record<string, unknown> = {
+    name,
+    image: image || null,
+    phone: phone || null,
+    address: address || null,
+    updatedAt: new Date(),
+  };
+
+  if (role === "manager") {
+    const businessName = trimmed(input.businessName);
+    const businessDescription = trimmed(input.businessDescription);
+    const businessPhone = trimmed(input.businessPhone);
+    const businessAddress = trimmed(input.businessAddress);
+    const businessImage = trimmed(input.businessImage);
+
+    if (businessName.length > 120) {
+      return { error: "Business name must be 120 characters or less." };
+    }
+    if (businessDescription.length > 1000) {
+      return { error: "Business description must be 1000 characters or less." };
+    }
+    if (businessPhone.length > 30) {
+      return { error: "Business contact number must be 30 characters or less." };
+    }
+    if (businessAddress.length > 300) {
+      return { error: "Business address must be 300 characters or less." };
+    }
+    if (businessImage.length > 500 || !isValidImageUrl(businessImage)) {
+      return { error: "Business image must be a valid http(s) URL or relative path." };
+    }
+
+    updates.businessName = businessName || null;
+    updates.businessDescription = businessDescription || null;
+    updates.businessPhone = businessPhone || null;
+    updates.businessAddress = businessAddress || null;
+    updates.businessImage = businessImage || null;
+  }
+
+  const result = await userCollection.updateOne(userByIdFilter(id), { $set: updates });
+  if (result.matchedCount === 0) {
+    return { error: "User account not found." };
+  }
+
+  const updated = await getUserById(id);
+  return updated ? { user: updated } : { error: "User account not found." };
+};
+
+export default { listUsers, getUserById, updateUserRole, updateMyProfile };
