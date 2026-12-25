@@ -32,13 +32,50 @@ const updateRole = async (req: Request, res: Response) => {
   }
 
   const id = typeof req.params.id === "string" ? req.params.id : "";
-  const updated = await userService.updateUserRole(id, role);
+  const updated = await userService.updateUserRole(id, role, {
+    businessName: req.body?.businessName,
+    businessPhone: req.body?.businessPhone,
+  });
   if (!updated) {
     res.status(404).json({ success: false, message: "User not found." });
     return;
   }
 
-  res.json({ success: true, data: { id, role } });
+  res.json({ success: true, data: { id, role }, message: "User role updated." });
+};
+
+const updateStatus = async (req: Request, res: Response) => {
+  const status = req.body?.status;
+  if (status !== "active" && status !== "inactive") {
+    res.status(400).json({
+      success: false,
+      message: "Invalid status. Allowed statuses: active, inactive.",
+    });
+    return;
+  }
+
+  const id = typeof req.params.id === "string" ? req.params.id : "";
+  const updated = await userService.updateUserStatus(id, status);
+  if (!updated) {
+    res.status(404).json({ success: false, message: "Manager not found." });
+    return;
+  }
+
+  res.json({
+    success: true,
+    data: { id, status },
+    message: status === "active" ? "Manager account activated." : "Manager account deactivated.",
+  });
+};
+
+const getManagerDetails = async (req: Request, res: Response) => {
+  const id = typeof req.params.id === "string" ? req.params.id : "";
+  const details = await userService.getManagerDetails(id);
+  if (!details) {
+    res.status(404).json({ success: false, message: "Manager not found." });
+    return;
+  }
+  res.json({ success: true, data: details });
 };
 
 const getMyProfile = async (req: Request, res: Response) => {
@@ -68,4 +105,12 @@ const updateMyProfile = async (req: Request, res: Response) => {
   });
 };
 
-export default { listUsers, getUser, updateRole, getMyProfile, updateMyProfile };
+export default {
+  listUsers,
+  getUser,
+  updateRole,
+  updateStatus,
+  getManagerDetails,
+  getMyProfile,
+  updateMyProfile,
+};

@@ -1,6 +1,8 @@
 import { ObjectId } from "mongodb";
 
 import { isRole, type Role } from "../../constants/roles.ts";
+import { bookingCollection } from "../booking/booking.model.ts";
+import { packageCollection } from "../package/package.model.ts";
 import { serializeId, userCollection, type PublicUser, type UserDoc } from "./user.model.ts";
 
 const userProjection = {
@@ -82,9 +84,101 @@ const getUserById = async (id: string): Promise<PublicUser | null> => {
   return user ? toPublicUser(user) : null;
 };
 
-const updateUserRole = async (id: string, role: Role): Promise<boolean> => {
-  const result = await userCollection.updateOne(userByIdFilter(id), { $set: { role } });
+const updateUserRole = async (
+  id: string,
+  role: Role,
+  extra?: { businessName?: string; businessPhone?: string },
+): Promise<boolean> => {
+  const updates: Record<string, unknown> = { role, updatedAt: new Date() };
+  if (role === "manager") {
+    updates.status = "active";
+    if (typeof extra?.businessName === "string" && extra.businessName.trim()) {
+      updates.businessName = extra.businessName.trim().slice(0, 120);
+    }
+    if (typeof extra?.businessPhone === "string" && extra.businessPhone.trim()) {
+      updates.businessPhone = extra.businessPhone.trim().slice(0, 30);
+    }
+  }
+  const result = await userCollection.updateOne(userByIdFilter(id), { $set: updates });
   return result.matchedCount > 0;
+};
+
+const updateUserStatus = async (
+  id: string,
+  status: "active" | "inactive",
+): Promise<boolean> => {
+  const result = await userCollection.updateOne(userByIdFilter(id), {
+    $set: { status, updatedAt: new Date() },
+  });
+  return result.matchedCount > 0;
+};
+
+const getManagerDetails = async (id: string) => {
+  const user = await getUserById(id);
+  if (!user) return null;
+
+  const managerId = user.id;
+  const [packages, bookings] = await Promise.all([
+    packageCollection
+      .find(
+        { managerId, isDeleted: { $ne: true } },
+        {
+          projection: {
+            _id: 1,
+            name: 1,
+            categoryName: 1,
+            pricePerPerson: 1,
+            minimumGuestCount: 1,
+            isActive: 1,
+            createdAt: 1,
+          },
+        },
+      )
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .toArray(),
+    bookingCollection
+      .find(
+        { managerId },
+        {
+          projection: {
+            _id: 1,
+            bookingNumber: 1,
+            "packageSnapshot.name": 1,
+            eventDate: 1,
+            guestCount: 1,
+            totalAmount: 1,
+            status: 1,
+            paymentStatus: 1,
+          },
+        },
+      )
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .toArray(),
+  ]);
+
+  return {
+    user,
+    packages: packages.map((p) => ({
+      id: serializeId(p._id),
+      name: p.name,
+      categoryName: p.categoryName,
+      pricePerPerson: Number(p.pricePerPerson) || 0,
+      minimumGuestCount: Number(p.minimumGuestCount) || 1,
+      isActive: p.isActive !== false,
+    })),
+    bookings: bookings.map((b) => ({
+      id: serializeId(b._id),
+      bookingNumber: b.bookingNumber,
+      packageName: b.packageSnapshot?.name || "",
+      eventDate: b.eventDate instanceof Date ? b.eventDate.toISOString() : String(b.eventDate || ""),
+      guestCount: Number(b.guestCount) || 0,
+      totalAmount: Number(b.totalAmount) || 0,
+      status: b.status,
+      paymentStatus: b.paymentStatus || "unpaid",
+    })),
+  };
 };
 
 function trimmed(value: unknown): string {
@@ -186,4 +280,11 @@ const updateMyProfile = async (
   return updated ? { user: updated } : { error: "User account not found." };
 };
 
-export default { listUsers, getUserById, updateUserRole, updateMyProfile };
+export default {
+  listUsers,
+  getUserById,
+  updateUserRole,
+  updateUserStatus,
+  getManagerDetails,
+  updateMyProfile,
+};
