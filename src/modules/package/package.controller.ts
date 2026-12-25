@@ -23,7 +23,9 @@ const getAllPackages = async (req: Request, res: Response) => {
     sort: req.query.sort,
     page: req.query.page,
     limit: req.query.limit,
+    summary: req.query.summary,
   });
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
   res.json({ success: true, data: result.items, meta: result.meta });
 };
 

@@ -39,6 +39,7 @@ export type PublicPackageListQuery = {
   sort?: unknown;
   page?: unknown;
   limit?: unknown;
+  summary?: unknown;
 };
 
 export type PublicPackageListResult = {
@@ -261,6 +262,40 @@ const listPublicPackages = async (query: PublicPackageListQuery): Promise<Public
   }
 
   const sortSpec: Record<string, 1 | -1> = sort === 0 ? { createdAt: -1 } : { pricePerPerson: sort, createdAt: -1 };
+  const isSummary = query.summary === "true" || query.summary === true;
+
+  if (isSummary) {
+    const docs = await packageCollection
+      .find(filter, {
+        projection: {
+          _id: 1,
+          managerId: 1,
+          name: 1,
+          slug: 1,
+          description: 1,
+          categoryName: 1,
+          image: 1,
+          pricePerPerson: 1,
+          minimumGuestCount: 1,
+        },
+      })
+      .sort(sortSpec)
+      .skip(skip)
+      .limit(limit)
+      .toArray();
+
+    return {
+      items: docs.map(toPublicPackage),
+      meta: {
+        total: docs.length,
+        page,
+        limit,
+        totalPages: 1,
+        categories: [],
+        priceRange: { min: 0, max: 0 },
+      },
+    };
+  }
 
   const [docs, total, categoriesRaw, rangeAgg] = await Promise.all([
     packageCollection.find(filter).sort(sortSpec).skip(skip).limit(limit).toArray(),
