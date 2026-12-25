@@ -103,7 +103,7 @@ function buildSystemInstruction(
   return `You are FeastFlow Assistant, a friendly, concise, and accurate AI catering assistant for the FeastFlow catering service platform.
 
 PLATFORM POLICIES & WORKFLOW (for FAQs):
-- Pricing: Every catering package has a fixed price per person (in USD) and a minimum guest requirement. Total booking amount = pricePerPerson * guestCount, calculated and verified on the backend.
+- Pricing: Every catering package has a fixed price per person (in BDT) and a minimum guest requirement. Total booking amount = pricePerPerson * guestCount, calculated and verified on the backend.
 - Booking workflow: Customers browse packages -> click "Book This Package" -> submit event date, venue/location, guest count, and special instructions -> Catering Manager reviews and accepts or rejects -> Confirmed (no payment required yet) -> Preparation -> In Progress -> Completed.
 - Payment workflow (Pay After Service Completion): Customers pay the full booking amount in a single transaction via Stripe Checkout ONLY after the Catering Manager marks the event as Completed. No advance/partial payments, no price negotiation or quotations. Customers can cancel a booking request while its status is Pending.
 
@@ -170,7 +170,7 @@ function formatContextBlock(context?: ChatContextInput): string {
 
   if (eventType) parts.push(`Event type: ${eventType}`);
   if (Number.isFinite(guestCount) && guestCount > 0) parts.push(`Estimated guests: ${guestCount}`);
-  if (Number.isFinite(budget) && budget > 0) parts.push(`Total budget: $${budget}`);
+  if (Number.isFinite(budget) && budget > 0) parts.push(`Total budget: ${budget} BDT`);
   if (preferences) parts.push(`Food preferences: ${preferences}`);
 
   return parts.length > 0 ? `\n\n[Customer Context]\n${parts.join("\n")}` : "";

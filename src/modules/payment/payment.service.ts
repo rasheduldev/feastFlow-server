@@ -87,7 +87,7 @@ function serializePayment(doc: Payment & Record<string, unknown>): SerializedPay
     transactionId: doc.transactionId || "",
     sessionId: doc.sessionId || "",
     amount: Number(doc.amount) || 0,
-    currency: doc.currency || "usd",
+    currency: doc.currency || "bdt",
     status: doc.status,
     verifiedAt: toIso(doc.verifiedAt),
     createdAt: toIso(doc.createdAt),

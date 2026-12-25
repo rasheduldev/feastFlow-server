@@ -54,7 +54,7 @@ export interface Booking {
   guestCount: number;
   specialInstructions: string;
   totalAmount: number;
-  currency: "usd";
+  currency: "bdt";
   status: BookingStatus;
   paymentStatus: BookingPaymentStatus;
   statusHistory: BookingStatusEntry[];
@@ -94,7 +94,7 @@ export type SerializedBooking = {
   guestCount: number;
   specialInstructions: string;
   totalAmount: number;
-  currency: "usd";
+  currency: "bdt";
   status: BookingStatus;
   paymentStatus: BookingPaymentStatus;
   awaitingPayment: boolean;

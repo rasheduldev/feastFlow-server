@@ -4,7 +4,7 @@ import Stripe from "stripe";
 
 const secretKey = (process.env.STRIPE_SECRET_KEY || "").trim();
 
-export const STRIPE_CURRENCY = "usd";
+export const STRIPE_CURRENCY = "bdt";
 export const isStripeConfigured = secretKey.startsWith("sk_");
 export const stripe: Stripe | null = isStripeConfigured ? new Stripe(secretKey) : null;
 

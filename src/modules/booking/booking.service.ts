@@ -135,7 +135,7 @@ function serializeBooking(doc: Booking & Record<string, unknown>): SerializedBoo
     guestCount: Number(doc.guestCount) || 0,
     specialInstructions: doc.specialInstructions || "",
     totalAmount: Number(doc.totalAmount) || 0,
-    currency: "usd",
+    currency: "bdt",
     status: doc.status,
     paymentStatus,
     awaitingPayment:
@@ -436,7 +436,7 @@ const createBooking = async (
     guestCount,
     specialInstructions,
     totalAmount,
-    currency: "usd",
+    currency: "bdt",
     status: "pending",
     paymentStatus: "unpaid",
     statusHistory: [{ status: "pending", changedBy: customerId, changedAt: now }],

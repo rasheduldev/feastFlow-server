@@ -135,7 +135,7 @@ try {
       guestCount: spec.guestCount,
       specialInstructions: spec.specialInstructions || "",
       totalAmount,
-      currency: "usd",
+      currency: "bdt",
       status: spec.status,
       paymentStatus: spec.paymentStatus || "unpaid",
       statusHistory: history,
@@ -170,7 +170,7 @@ try {
       stripeSessionId: spec.sessionId || `cs_test_seed_${spec.key}`,
       amount,
       amountCents,
-      currency: "usd",
+      currency: "bdt",
       status: spec.status,
       paymentMethod: "stripe_checkout",
       gatewayResponse: {
@@ -178,7 +178,7 @@ try {
         checkoutStatus: spec.status === "pending" ? "open" : "complete",
         paymentStatus: spec.status === "paid" ? "paid" : spec.status === "refunded" ? "paid" : "unpaid",
         amountTotal: amountCents,
-        currency: "usd",
+        currency: "bdt",
         ...(spec.gatewayReason ? { reason: spec.gatewayReason } : {}),
         ...(spec.status === "refunded" ? { refunded: true } : {}),
       },
@@ -345,7 +345,7 @@ try {
             {
               quantity: 1,
               price_data: {
-                currency: "usd",
+                currency: "bdt",
                 unit_amount: Math.round(booking.totalAmount * 100),
                 product_data: {
                   name: `FeastFlow Catering — ${booking.packageSnapshot.name}`,
