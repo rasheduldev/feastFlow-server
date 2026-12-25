@@ -1,4 +1,4 @@
-﻿import { ObjectId } from "mongodb";
+import { ObjectId } from "mongodb";
 
 import { db } from "../../config/db.ts";
 import { userCollection, serializeId as serializeUserId } from "../user/user.model.ts";
@@ -403,13 +403,173 @@ const deletePackage = async (
   return { deleted: true };
 };
 
+export type AdminPackageItem = PublicPackage & {
+  managerName: string;
+  managerEmail: string;
+};
+
+const listAdminPackages = async (query: {
+  search?: unknown;
+  category?: unknown;
+  visibility?: unknown;
+  page?: unknown;
+  limit?: unknown;
+}): Promise<{
+  items: AdminPackageItem[];
+  meta: { total: number; page: number; limit: number; totalPages: number; categories: string[] };
+}> => {
+  const pageNum = Math.max(1, Math.floor(Number(query.page) || 1));
+  const limitNum = Math.min(50, Math.max(1, Math.floor(Number(query.limit) || 15)));
+  const skip = (pageNum - 1) * limitNum;
+
+  const filter: Record<string, unknown> = { isDeleted: { $ne: true } };
+  const category = asTrimmedString(query.category);
+  if (category && category !== "all") {
+    filter.categoryName = category;
+  }
+
+  const visibility = asTrimmedString(query.visibility);
+  if (visibility === "active") filter.isActive = { $ne: false };
+  else if (visibility === "hidden") filter.isActive = false;
+
+  const search = asTrimmedString(query.search);
+  if (search) {
+    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = { $regex: escaped, $options: "i" };
+    filter.$or = [{ name: regex }, { categoryName: regex }, { description: regex }];
+  }
+
+  const [docs, total, categoriesRaw] = await Promise.all([
+    packageCollection.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limitNum).toArray(),
+    packageCollection.countDocuments(filter),
+    packageCollection.distinct("categoryName", { isDeleted: { $ne: true } }),
+  ]);
+
+  const managerIds = Array.from(new Set(docs.map((d) => d.managerId).filter(Boolean)));
+  const managerObjectIds = managerIds
+    .filter((id) => ObjectId.isValid(id))
+    .map((id) => new ObjectId(id));
+
+  const managers = managerIds.length
+    ? await userCollection
+        .find(
+          managerObjectIds.length
+            ? { $or: [{ _id: { $in: managerObjectIds } }, { id: { $in: managerIds } }] }
+            : { id: { $in: managerIds } },
+          { projection: { _id: 1, id: 1, name: 1, email: 1 } },
+        )
+        .toArray()
+    : [];
+
+  const managerMap = new Map<string, { name: string; email: string }>();
+  for (const m of managers) {
+    const info = {
+      name: typeof m.name === "string" ? m.name : "Manager",
+      email: typeof m.email === "string" ? m.email : "",
+    };
+    if (m._id) managerMap.set(serializeUserId(m._id), info);
+    if (typeof m.id === "string") managerMap.set(m.id, info);
+  }
+
+  const items: AdminPackageItem[] = docs.map((doc) => {
+    const base = toPublicPackage(doc);
+    const mgr = managerMap.get(base.managerId);
+    return {
+      ...base,
+      managerName: mgr?.name || "Catering Partner",
+      managerEmail: mgr?.email || "",
+    };
+  });
+
+  const categories = categoriesRaw
+    .filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+    .sort((a, b) => a.localeCompare(b));
+
+  return {
+    items,
+    meta: {
+      total,
+      page: pageNum,
+      limit: limitNum,
+      totalPages: Math.max(1, Math.ceil(total / limitNum)),
+      categories,
+    },
+  };
+};
+
+const adminUpdatePackage = async (
+  id: string,
+  input: Record<string, unknown>,
+): Promise<{ package?: PublicPackage; errors?: ValidationError[]; notFound?: boolean }> => {
+  const existing = await packageCollection.findOne(byIdFilter(id));
+  if (!existing || existing.isDeleted) return { notFound: true };
+
+  // Allow visibility-only toggle without requiring full form payload.
+  const keys = Object.keys(input);
+  if (keys.length === 1 && typeof input.isActive === "boolean") {
+    await packageCollection.updateOne(
+      { _id: existing._id },
+      { $set: { isActive: input.isActive, updatedAt: new Date() } },
+    );
+    const updated = await packageCollection.findOne({ _id: existing._id });
+    return { package: updated ? toPublicPackage(updated) : undefined };
+  }
+
+  const merged: PackageInput = {
+    name: input.name ?? existing.name,
+    description: input.description ?? existing.description,
+    categoryName: input.categoryName ?? existing.categoryName,
+    categoryId: input.categoryId ?? existing.categoryId,
+    image: input.image ?? existing.image,
+    images: input.images ?? existing.images,
+    pricePerPerson: input.pricePerPerson ?? existing.pricePerPerson,
+    minimumGuestCount: input.minimumGuestCount ?? existing.minimumGuestCount,
+    menuItems: input.menuItems ?? existing.menuItems,
+    additionalInfo: input.additionalInfo ?? existing.additionalInfo,
+    isActive: typeof input.isActive === "boolean" ? input.isActive : existing.isActive,
+  };
+
+  const validated = validatePackageInput(merged);
+  if (!validated.data || validated.errors.length > 0) return { errors: validated.errors };
+
+  await packageCollection.updateOne(
+    { _id: existing._id },
+    {
+      $set: {
+        ...validated.data,
+        additionalInfo: validated.data.additionalInfo || "",
+        updatedAt: new Date(),
+      },
+    },
+  );
+  const updated = await packageCollection.findOne({ _id: existing._id });
+  return { package: updated ? toPublicPackage(updated) : undefined };
+};
+
+const adminDeletePackage = async (
+  id: string,
+): Promise<{ deleted?: boolean; notFound?: boolean }> => {
+  const existing = await packageCollection.findOne(byIdFilter(id));
+  if (!existing || existing.isDeleted) return { notFound: true };
+
+  // Soft delete preserves historical booking references and snapshots.
+  await packageCollection.updateOne(
+    { _id: existing._id },
+    { $set: { isDeleted: true, isActive: false, updatedAt: new Date() } },
+  );
+  return { deleted: true };
+};
+
 export default {
   loadAllPackages,
   listPublicPackages,
   listPackagesByManager,
+  listAdminPackages,
   getPublicPackageById,
   getPackageById,
   createPackage,
   updatePackage,
   deletePackage,
+  adminUpdatePackage,
+  adminDeletePackage,
 };

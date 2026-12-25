@@ -1,4 +1,4 @@
-﻿import type { Request, Response } from "express";
+import type { Request, Response } from "express";
 
 import packageService, { type ValidationError } from "./package.service.ts";
 
@@ -115,11 +115,49 @@ const deletePackage = async (req: Request, res: Response) => {
   res.json({ success: true, message: "Package deleted successfully." });
 };
 
+const getAdminPackages = async (req: Request, res: Response) => {
+  const result = await packageService.listAdminPackages({
+    search: req.query.search ?? req.query.q,
+    category: req.query.category,
+    visibility: req.query.visibility,
+    page: req.query.page,
+    limit: req.query.limit,
+  });
+  res.json({ success: true, data: result.items, meta: result.meta });
+};
+
+const adminUpdatePackage = async (req: Request, res: Response) => {
+  const id = typeof req.params.id === "string" ? req.params.id : "";
+  const result = await packageService.adminUpdatePackage(id, (req.body ?? {}) as Record<string, unknown>);
+  if (result.errors) {
+    sendValidationErrors(res, result.errors);
+    return;
+  }
+  if (result.notFound) {
+    res.status(404).json({ success: false, message: "Package not found." });
+    return;
+  }
+  res.json({ success: true, data: result.package, message: "Package updated successfully." });
+};
+
+const adminDeletePackage = async (req: Request, res: Response) => {
+  const id = typeof req.params.id === "string" ? req.params.id : "";
+  const result = await packageService.adminDeletePackage(id);
+  if (result.notFound) {
+    res.status(404).json({ success: false, message: "Package not found." });
+    return;
+  }
+  res.json({ success: true, message: "Package removed from the platform." });
+};
+
 export default {
   getAllPackages,
   getMyPackages,
+  getAdminPackages,
   getPackage,
   createPackage,
   updatePackage,
   deletePackage,
+  adminUpdatePackage,
+  adminDeletePackage,
 };
